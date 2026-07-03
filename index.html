@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AAO YARRR - Earn Real Money</title>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/react.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/react-dom.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js"></script>
+    <style>
+        :root {
+            --primary: #00d9ff;
+            --dark-bg: #0a0e27;
+            --card-bg: #0f1729;
+            --border: #00d9ff;
+            --text-primary: #e0e0e0;
+            --text-secondary: #b0b0b0;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(to bottom right, #0a0e27, #1a1f3a);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        
+        .shimmer {
+            animation: shimmer 2s infinite;
+        }
+        
+        @keyframes shimmer {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        // Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyAu6-2dVHJEc8kaFUxhkhV4Y8EQmbBCSIc",
+            authDomain: "india-d7624.firebaseapp.com",
+            databaseURL: "https://india-d7624-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "india-d7624",
+            storageBucket: "india-d7624.firebasestorage.app",
+            messagingSenderId: "882065653508",
+            appId: "1:882065653508:web:103a29efb8dc15aa5a1a51"
+        };
+        
+        const app = firebase.initializeApp(firebaseConfig);
+        const auth = firebase.getAuth(app);
+        const db = firebase.getDatabase(app);
+        const ADMIN_EMAIL = "sa5332227@gmail.com";
+        
+        function AaoYarrr() {
+            const [user, setUser] = useState(null);
+            const [emailVerified, setEmailVerified] = useState(false);
+            const [loading, setLoading] = useState(true);
+            const [page, setPage] = useState('home');
+            const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+            const [userData, setUserData] = useState(null);
+            const [offerwalls, setOfferwalls] = useState([]);
+            const [users, setUsers] = useState([]);
+            const [leaderboard, setLeaderboard] = useState([]);
+            const [copiedId, setCopiedId] = useState(null);
+            const [error, setError] = useState('');
+            
+            useEffect(() => {
+                const unsubscribe = firebase.getAuth(app).onAuthStateChanged(async (currentUser) => {
+                    if (currentUser) {
+                        setUser(currentUser);
+                        setEmailVerified(currentUser.emailVerified);
+                        await loadUserData(currentUser.uid);
+                        if (currentUser.email === ADMIN_EMAIL) {
+                            await loadOfferwalls();
+                            await loadUsers();
+                        }
+                        await loadLeaderboard();
+                    } else {
+                        setUser(null);
+                    }
+                    setLoading(false);
+                });
+                return unsubscribe;
+            }, []);
+            
+            const loadUserData = async (uid) => {
+                try {
+                    const snapshot = await firebase.database().ref(`users/${uid}`).get();
+                    if (snapshot.exists()) {
+                        setUserData(snapshot.val());
+                    }
+                } catch (err) {
+                    console.error('Error loading user data:', err);
+                }
+            };
+            
+            const loadOfferwalls = async () => {
+                try {
+                    const snapshot = await firebase.database().ref('offerwalls').get();
+                    if (snapshot.exists()) {
+                        setOfferwalls(Object.entries(snapshot.val()).map(([id, data]) => ({ id, ...data })));
+                    }
+                } catch (err) {
+                    console.error('Error loading offerwalls:', err);
+                }
+            };
+            
+            const loadUsers = async () => {
+                try {
+                    const snapshot = await firebase.database().ref('users').get();
+                    if (snapshot.exists()) {
+                        setUsers(Object.entries(snapshot.val()).map(([id, data]) => ({ id, ...data })));
+                    }
+                } catch (err) {
+                    console.error('Error loading users:', err);
+                }
+            };
+            
+            const loadLeaderboard = async () => {
+                try {
+                    const now = new Date();
+                    const day = now.getDate();
+                    const cycleStart = day <= 15 ? 1 : 16;
+                    
+                    const snapshot = await firebase.database().ref('referrals').get();
+                    if (snapshot.exists()) {
+                        const referrals = snapshot.val();
+                        const leaderData = {};
+                        
+                        Object.entries(referrals).forEach(([userId, userRefs]) => {
+                            const count = Object.values(userRefs || {}).filter(ref => {
+                                if (!ref.timestamp) return false;
+                                const refDate = new Date(ref.timestamp);
+                                const refDay = refDate.getDate();
+                                return cycleStart === 1 ? refDay <= 15 : refDay >= 16;
+                            }).length;
+                            if (count > 0) leaderData[userId] = count;
+                        });
+                        
+                        const sorted = Object.entries(leaderData).sort((a, b) => b[1] - a[1]).slice(0, 15);
+                        setLeaderboard(sorted);
+                    }
+                } catch (err) {
+                    console.error('Error loading leaderboard:', err);
+                }
+            };
+            
+            const handleSignup = async (e) => {
+                e.preventDefault();
+                setError('');
+                const email = e.target.email.value;
+                const password = e.target.password.value;
+                const confirmPassword = e.target.confirmPassword.value;
+                const age = e.target.age.checked;
+                
+                if (!age) {
+                    setError('You must be 18+ to register');
+                    return;
+                }
+                if (password !== confirmPassword) {
+                    setError('Passwords do not match');
+                    return;
+                }
+                if (password.length < 6) {
+                    setError('Password must be at least 6 characters');
+                    return;
+                }
+                
+                try {
+                    const result = await firebase.getAuth(app).createUserWithEmailAndPassword(email, password);
+                    await firebase.getAuth(app).currentUser.sendEmailVerification();
+                    await firebase.database().ref(`users/${result.user.uid}`).set({
+                        email,
+                        createdAt: new Date().toISOString(),
+                        referralCode: result.user.uid.substring(0, 8),
+                        referralCount: 0,
+                        blocked: false
+                    });
+                    setPage('verify-email');
+                } catch (err) {
+                    setError(err.message.replace('Firebase: ', ''));
+                }
+            };
+            
+            const handleLogin = async (e) => {
+                e.preventDefault();
+                setError('');
+                const email = e.target.email.value;
+                const password = e.target.password.value;
+                
+                try {
+                    await firebase.getAuth(app).signInWithEmailAndPassword(email, password);
+                    setPage('dashboard');
+                } catch (err) {
+                    setError(err.message.replace('Firebase: ', ''));
+                }
+            };
+            
+            const handleLogout = async () => {
+                try {
+                    await firebase.getAuth(app).signOut();
+                    setPage('home');
+                } catch (err) {
+                    setError(err.message);
+                }
+            };
+            
+            const addOfferwall = async (e) => {
+                e.preventDefault();
+                setError('');
+                const name = e.target.name.value;
+                const url = e.target.url.value;
+                
+                if (!name || !url) {
+                    setError('All fields required');
+                    return;
+                }
+                
+                try {
+                    const newRef = firebase.database().ref('offerwalls').push();
+                    await newRef.set({
+                        name,
+                        url,
+                        status: 'Active',
+                        createdAt: new Date().toISOString()
+                    });
+                    await loadOfferwalls();
+                    e.target.reset();
+                } catch (err) {
+                    setError(err.message);
+                }
+            };
+            
+            const deleteOfferwall = async (id) => {
+                try {
+                    await firebase.database().ref(`offerwalls/${id}`).remove();
+                    await loadOfferwalls();
+                } catch (err) {
+                    setError(err.message);
+                }
+            };
+            
+            const toggleUserBlock = async (userId, currentStatus) => {
+                try {
+                    await firebase.database().ref(`users/${userId}`).update({ blocked: !currentStatus });
+                    await loadUsers();
+                } catch (err) {
+                    setError(err.message);
+                }
+            };
+            
+            const copyReferralLink = (code) => {
+                const link = `${window.location.origin}?ref=${code}`;
+                navigator.clipboard.writeText(link);
+                setCopiedId(code);
+                setTimeout(() => setCopiedId(null), 2000);
+            };
+            
+            if (loading) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-[#0a0e27] to-[#1a1f3a] flex items-center justify-center">
+                        <div className="text-center">
+                            <div className="w-12 h-12 rounded-full border-4 border-[#00d9ff] border-t-transparent animate-spin mx-auto mb-4"></div>
+                            <p className="text-[#00d9ff]">Loading...</p>
+                        </div>
+                    </div>
+                );
+            }
+            
+            // Navigation
+            const Navigation = () => (
+                <nav className="bg-[#0f1729] border-b border-[#00d9ff]/20 sticky top-0 z-50">
+                    <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+                        <div className="text-2xl font-bold text-[#00d9ff] tracking-wider">AAO YARRR</div>
+                        
+                        <div className="hidden md:flex items-center gap-6">
+                            {!user && (
+                                <>
+                                    <button onClick={() => setPage('login')} className="text-[#e0e0e0] hover:text-[#00d9ff] transition">Login</button>
+                                    <button onClick={() => setPage('signup')} className="px-4 py-2 bg-[#00d9ff] text-[#0a0e27] rounded font-semibold hover:bg-[#00b8cc] transition">Signup</button>
+                                </>
+                            )}
+                            {user && (
+                                <>
+                                    <button onClick={() => setPage('dashboard')} className="text-[#e0e0e0] hover:text-[#00d9ff] transition">Dashboard</button>
+                                    {user.email === ADMIN_EMAIL && (
+                                        <button onClick={() => setPage('admin')} className="text-[#00d9ff] font-semibold">Admin</button>
+                                    )}
+                                    <button onClick={handleLogout} className="text-[#e0e0e0] hover:text-[#00d9ff] transition">Logout</button>
+                                </>
+                            )}
+                        </div>
+                        
+                        <button className="md:hidden text-[#00d9ff]" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+                            {mobileMenuOpen ? '✕' : '☰'}
+                        </button>
+                    </div>
+                    
+                    {mobileMenuOpen && (
+                        <div className="md:hidden bg-[#0a0e27] border-t border-[#00d9ff]/20 p-4 flex flex-col gap-3">
+                            {!user && (
+                                <>
+                                    <button onClick={() => { setPage('login'); setMobileMenuOpen(false); }} className="text-[#e0e0e0] hover:text-[#00d9ff]">Login</button>
+                                    <button onClick={() => { setPage('signup'); setMobileMenuOpen(false); }} className="text-[#e0e0e0] hover:text-[#00d9ff]">Signup</button>
+                                </>
+                            )}
+                            {user && (
+                                <>
+                                    <button onClick={() => { setPage('dashboard'); setMobileMenuOpen(false); }} className="text-[#e0e0e0] hover:text-[#00d9ff]">Dashboard</button>
+                                    {user.email === ADMIN_EMAIL && (
+                                        <button onClick={() => { setPage('admin'); setMobileMenuOpen(false); }} className="text-[#00d9ff]">Admin</button>
+                                    )}
+                                    <button onClick={handleLogout} className="text-[#e0e0e0] hover:text-[#00d9ff]">Logout</button>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </nav>
+            );
+            
+            // Home Page
+            if (page === 'home' && !user) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-[#0a0e27] via-[#0f1729] to-[#1a1f3a]">
+                        <Navigation />
+                        <div className="max-w-7xl mx-auto px-4 py-20 text-center">
+                            <h1 className="text-5xl md:text-7xl font-bold text-[#00d9ff] mb-6 tracking-tight">AAO YARRR</h1>
+                            <p className="text-xl text-[#b0b0b0] mb-8 max-w-2xl mx-auto">Earn Real Money by Sharing Trusted Apps & Offers. Get Lifetime Commissions from Every Referral.</p>
+                            <button onClick={() => setPage('signup')} className="px-8 py-3 bg-[#00d9ff] text-[#0a0e27] text-lg font-bold rounded hover:bg-[#00b8cc] transition">Get Started →</button>
+                            
+                            <div className="grid md:grid-cols-3 gap-8 mt-20">
+                                <div className="bg-[#0f1729]/80 border border-[#00d9ff]/30 rounded-lg p-6 hover:border-[#00d9ff]/80 transition">
+                                    <div className="text-4xl mb-4">💰</div>
+                                    <h3 className="text-xl font-semibold text-[#00d9ff] mb-2">Lifetime Earnings</h3>
+                                    <p className="text-[#b0b0b0]">Get commission on every referral forever</p>
+                                </div>
+                                <div className="bg-[#0f1729]/80 border border-[#00d9ff]/30 rounded-lg p-6 hover:border-[#00d9ff]/80 transition">
+                                    <div className="text-4xl mb-4">✅</div>
+                                    <h3 className="text-xl font-semibold text-[#00d9ff] mb-2">100% Verified</h3>
+                                    <p className="text-[#b0b0b0]">Only real apps and trusted offers</p>
+                                </div>
+                                <div className="bg-[#0f1729]/80 border border-[#00d9ff]/30 rounded-lg p-6 hover:border-[#00d9ff]/80 transition">
+                                    <div className="text-4xl mb-4">🏆</div>
+                                    <h3 className="text-xl font-semibold text-[#00d9ff] mb-2">Win Rewards</h3>
+                                    <p className="text-[#b0b0b0]">Top referrers get bi-weekly prizes</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+            
+            // Signup
+            if (page === 'signup' && !user) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-[#0a0e27] to-[#1a1f3a]">
+                        <Navigation />
+                        <div className="max-w-md mx-auto px-4 py-20">
+                            <h2 className="text-3xl font-bold text-[#00d9ff] mb-6 text-center">Create Account</h2>
+                            {error && <div className="bg-red-500/20 border border-red-500 text-red-300 p-3 rounded mb-4">{error}</div>}
+                            
+                            <form onSubmit={handleSignup} className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-6">
+                                <div className="mb-4">
+                                    <label className="text-[#00d9ff] font-semibold block mb-2">Email</label>
+                                    <input type="email" name="email" required className="w-full bg-[#0a0e27] border border-[#00d9ff]/30 rounded px-3 py-2 text-[#e0e0e0]" placeholder="your@email.com" />
+                                </div>
+                                <div className="mb-4">
+                                    <label className="text-[#00d9ff] font-semibold block mb-2">Password</label>
+                                    <input type="password" name="password" required className="w-full bg-[#0a0e27] border border-[#00d9ff]/30 rounded px-3 py-2 text-[#e0e0e0]" placeholder="Min 6 characters" />
+                                </div>
+                                <div className="mb-4">
+                                    <label className="text-[#00d9ff] font-semibold block mb-2">Confirm Password</label>
+                                    <input type="password" name="confirmPassword" required className="w-full bg-[#0a0e27] border border-[#00d9ff]/30 rounded px-3 py-2 text-[#e0e0e0]" />
+                                </div>
+                                <div className="mb-6 flex items-center">
+                                    <input type="checkbox" name="age" id="age" />
+                                    <label htmlFor="age" className="ml-2 text-[#b0b0b0]">I confirm I am 18 years or older</label>
+                                </div>
+                                <button type="submit" className="w-full py-2 bg-[#00d9ff] text-[#0a0e27] font-semibold rounded hover:bg-[#00b8cc] transition">Create Account</button>
+                                <p className="text-center text-[#b0b0b0] mt-4">Already have an account? <button type="button" onClick={() => setPage('login')} className="text-[#00d9ff] font-semibold">Login</button></p>
+                            </form>
+                        </div>
+                    </div>
+                );
+            }
+            
+            // Login
+            if (page === 'login' && !user) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-[#0a0e27] to-[#1a1f3a]">
+                        <Navigation />
+                        <div className="max-w-md mx-auto px-4 py-20">
+                            <h2 className="text-3xl font-bold text-[#00d9ff] mb-6 text-center">Login</h2>
+                            {error && <div className="bg-red-500/20 border border-red-500 text-red-300 p-3 rounded mb-4">{error}</div>}
+                            
+                            <form onSubmit={handleLogin} className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-6">
+                                <div className="mb-4">
+                                    <label className="text-[#00d9ff] font-semibold block mb-2">Email</label>
+                                    <input type="email" name="email" required className="w-full bg-[#0a0e27] border border-[#00d9ff]/30 rounded px-3 py-2 text-[#e0e0e0]" placeholder="your@email.com" />
+                                </div>
+                                <div className="mb-6">
+                                    <label className="text-[#00d9ff] font-semibold block mb-2">Password</label>
+                                    <input type="password" name="password" required className="w-full bg-[#0a0e27] border border-[#00d9ff]/30 rounded px-3 py-2 text-[#e0e0e0]" />
+                                </div>
+                                <button type="submit" className="w-full py-2 bg-[#00d9ff] text-[#0a0e27] font-semibold rounded hover:bg-[#00b8cc] transition">Login</button>
+                                <p className="text-center text-[#b0b0b0] mt-4">No account? <button type="button" onClick={() => setPage('signup')} className="text-[#00d9ff] font-semibold">Sign up</button></p>
+                            </form>
+                        </div>
+                    </div>
+                );
+            }
+            
+            // Email Verification
+            if (page === 'verify-email' && !emailVerified) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-[#0a0e27] to-[#1a1f3a] flex items-center justify-center">
+                        <Navigation />
+                        <div className="max-w-md mx-auto px-4 text-center">
+                            <div className="text-6xl mb-6">📧</div>
+                            <h2 className="text-3xl font-bold text-[#00d9ff] mb-4">Verify Your Email</h2>
+                            <p className="text-[#b0b0b0] mb-6">We've sent a verification link to {user?.email}. Please check your email and click the link.</p>
+                            <button onClick={() => { firebase.getAuth(app).currentUser.reload(); setEmailVerified(firebase.getAuth(app).currentUser.emailVerified); }} className="px-6 py-2 bg-[#00d9ff] text-[#0a0e27] font-semibold rounded hover:bg-[#00b8cc] transition">I've Verified My Email</button>
+                        </div>
+                    </div>
+                );
+            }
+            
+            // Dashboard
+            if (page === 'dashboard' && user && emailVerified) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-[#0a0e27] to-[#1a1f3a]">
+                        <Navigation />
+                        <div className="max-w-7xl mx-auto px-4 py-8">
+                            <div className="grid md:grid-cols-4 gap-4 mb-8">
+                                <div className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-4">
+                                    <div className="text-[#b0b0b0] text-sm">Total Referrals</div>
+                                    <div className="text-3xl font-bold text-[#00d9ff]">{userData?.referralCount || 0}</div>
+                                </div>
+                                <div className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-4">
+                                    <div className="text-[#b0b0b0] text-sm">Your Rank</div>
+                                    <div className="text-3xl font-bold text-[#00d9ff]">#{leaderboard.findIndex(l => l[0] === user.uid) + 1 || 'N/A'}</div>
+                                </div>
+                                <div className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-4">
+                                    <div className="text-[#b0b0b0] text-sm">Available Apps</div>
+                                    <div className="text-3xl font-bold text-[#00d9ff]">{offerwalls.length}</div>
+                                </div>
+                                <div className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-4">
+                                    <div className="text-[#b0b0b0] text-sm">Referral Code</div>
+                                    <div className="text-lg font-mono text-[#00d9ff]">{userData?.referralCode || 'N/A'}</div>
+                                </div>
+                            </div>
+                            
+                            <h3 className="text-2xl font-bold text-[#00d9ff] mb-4">Available Apps & Offers</h3>
+                            <div className="grid md:grid-cols-2 gap-4">
+                                {offerwalls.map(offer => (
+                                    <a key={offer.id} href={offer.url} target="_blank" rel="noopener noreferrer" className="bg-[#0f1729] border border-[#00d9ff]/30 hover:border-[#00d9ff] rounded-lg p-4 transition">
+                                        <div className="flex items-start justify-between">
+                                            <div>
+                                                <h4 className="font-semibold text-[#00d9ff] mb-1">{offer.name}</h4>
+                                                <p className="text-[#b0b0b0] text-sm">Lifetime commission rewards</p>
+                                            </div>
+                                            <span className="px-2 py-1 bg-[#00d9ff]/20 text-[#00d9ff] text-xs font-semibold rounded">{offer.status}</span>
+                                        </div>
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+            
+            // Admin Panel
+            if (page === 'admin' && user?.email === ADMIN_EMAIL && emailVerified) {
+                const [adminTab, setAdminTab] = useState('offerwalls');
+                
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-[#0a0e27] to-[#1a1f3a]">
+                        <Navigation />
+                        <div className="max-w-7xl mx-auto px-4 py-8">
+                            <h2 className="text-3xl font-bold text-[#00d9ff] mb-6">Admin Panel</h2>
+                            
+                            <div className="flex gap-4 mb-6 border-b border-[#00d9ff]/30">
+                                <button onClick={() => setAdminTab('offerwalls')} className={`px-4 py-2 font-semibold ${adminTab === 'offerwalls' ? 'text-[#00d9ff] border-b-2 border-[#00d9ff]' : 'text-[#b0b0b0]'}`}>Offerwalls</button>
+                                <button onClick={() => setAdminTab('users')} className={`px-4 py-2 font-semibold ${adminTab === 'users' ? 'text-[#00d9ff] border-b-2 border-[#00d9ff]' : 'text-[#b0b0b0]'}`}>Users</button>
+                            </div>
+                            
+                            {error && <div className="bg-red-500/20 border border-red-500 text-red-300 p-3 rounded mb-4">{error}</div>}
+                            
+                            {adminTab === 'offerwalls' && (
+                                <div className="grid md:grid-cols-2 gap-6">
+                                    <div>
+                                        <h3 className="text-xl font-bold text-[#00d9ff] mb-4">Add New Offerwall</h3>
+                                        <form onSubmit={addOfferwall} className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-6">
+                                            <div className="mb-4">
+                                                <label className="text-[#00d9ff] font-semibold block mb-2">Offerwall Name</label>
+                                                <input type="text" name="name" required className="w-full bg-[#0a0e27] border border-[#00d9ff]/30 rounded px-3 py-2 text-[#e0e0e0]" />
+                                            </div>
+                                            <div className="mb-4">
+                                                <label className="text-[#00d9ff] font-semibold block mb-2">URL</label>
+                                                <input type="url" name="url" required className="w-full bg-[#0a0e27] border border-[#00d9ff]/30 rounded px-3 py-2 text-[#e0e0e0]" />
+                                            </div>
+                                            <button type="submit" className="w-full py-2 bg-[#00d9ff] text-[#0a0e27] font-semibold rounded hover:bg-[#00b8cc]">+ Add Offerwall</button>
+                                        </form>
+                                    </div>
+                                    
+                                    <div>
+                                        <h3 className="text-xl font-bold text-[#00d9ff] mb-4">Active Offerwalls ({offerwalls.length})</h3>
+                                        <div className="space-y-3">
+                                            {offerwalls.map(offer => (
+                                                <div key={offer.id} className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-3 flex items-center justify-between">
+                                                    <div className="flex-1">
+                                                        <div className="font-semibold text-[#00d9ff]">{offer.name}</div>
+                                                        <div className="text-[#b0b0b0] text-sm truncate">{offer.url}</div>
+                                                    </div>
+                                                    <button onClick={() => deleteOfferwall(offer.id)} className="text-red-400 hover:text-red-300 ml-2">🗑️</button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                            
+                            {adminTab === 'users' && (
+                                <div>
+                                    <h3 className="text-xl font-bold text-[#00d9ff] mb-4">Registered Users ({users.length})</h3>
+                                    <div className="space-y-3">
+                                        {users.map(u => (
+                                            <div key={u.id} className="bg-[#0f1729] border border-[#00d9ff]/30 rounded-lg p-4 flex items-center justify-between">
+                                                <div className="flex-1">
+                                                    <div className="font-semibold text-[#00d9ff]">{u.email}</div>
+                                                    <div className="text-[#b0b0b0] text-sm">Referrals: {u.referralCount || 0}</div>
+                                                </div>
+                                                <button onClick={() => toggleUserBlock(u.id, u.blocked)} className={`px-3 py-1 rounded text-sm ${u.blocked ? 'bg-red-500/20 text-red-400' : 'bg-[#00d9ff]/20 text-[#00d9ff]'}`}>
+                                                    {u.blocked ? 'Unblock' : 'Block'}
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            }
+            
+            // Default
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-[#0a0e27] to-[#1a1f3a]">
+                    <Navigation />
+                    <div className="text-center py-20">
+                        <p className="text-[#00d9ff] text-xl">Loading...</p>
+                    </div>
+                </div>
+            );
+        }
+        
+        ReactDOM.render(<AaoYarrr />, document.getElementById('root'));
+    </script>
+</body>
+</html>
